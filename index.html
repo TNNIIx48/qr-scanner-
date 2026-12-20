@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>สแกน QR บนคอม</title>
+<meta name="claude:search" content="A QR code scanner that runs in the browser on a computer. Scan live from the webcam, capture the screen, paste a screenshot with Ctrl+V, drop an image or pick files, and it reads the QR code, outlines it on the image and shows the text or link with copy and open buttons. Aluminium grey and black with an orange accent, Thai interface, keeps a short scan history.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1e2023);--ink:light-dark(#111,#eceef0);--mute:light-dark(#5b5f66,#9a9ea6);--line:light-dark(#cfd2d6,#33363b);--acc:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"Noto Sans Thai",system-ui,sans-serif;overflow-x:clip}
+h1,h2{margin:0;line-height:1.1;font-weight:600}
+button{font:inherit;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,#drop:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 16px 48px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px;margin-bottom:20px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:6px 0 0;color:var(--mute)}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+#cam.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+kbd{font:500 14px Geist,sans-serif;background:var(--card);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:1px 7px}
+</style>
+<header>
+  <div>
+    <h1>สแกน QR บนคอม</h1>
+    <p>แคปหน้าจอด้วย <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> (Mac: <kbd>⌘</kbd>+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd>) แล้วกด <kbd>Ctrl</kbd>+<kbd>V</kbd> ที่หน้านี้</p>
+  </div>
+  <div class="tools">
+    <button id="cam">เปิดกล้อง</button>
+    <button id="screen">สแกนหน้าจอ</button>
+    <button class="pri" id="pick">เลือกรูปภาพ</button>
+  </div>
+  <input type="file" id="file" accept="image/*" multiple hidden>
+  <video id="vid" muted playsinline hidden></video>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}}
+#drop{position:relative;background:var(--card);border:2px dashed var(--line);border-radius:16px;min-height:380px;display:grid;place-items:center;overflow:hidden;cursor:pointer;transition:border-color .15s}
+#drop.over{border-color:var(--acc)}
+#drop canvas{max-width:100%;max-height:520px;display:block}
+.empty{text-align:center;padding:24px;color:var(--mute)}
+.empty svg{width:120px;height:120px;margin-bottom:10px}
+.empty b{display:block;color:var(--ink);font-size:20px;margin-bottom:4px}
+.out{background:var(--card);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px;border:1px solid var(--line)}
+.out h2{font-size:15px;color:var(--mute);font-weight:500}
+#status{display:flex;align-items:center;gap:8px;font-weight:600}
+#status i{width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
+#status.ok i{background:#1aa35b}#status.bad i{background:var(--acc)}
+#text{font:500 17px/1.5 Geist,"Noto Sans Thai",monospace;background:var(--bg);border-radius:10px;padding:14px;min-height:96px;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--ink);color:var(--bg);text-decoration:none;font-weight:600}
+.acts a[hidden]{display:none}
+#more{display:flex;flex-direction:column;gap:6px}
+#more button{text-align:left;font-size:14px}
+</style>
+<section class="main">
+  <div id="drop" tabindex="0" aria-label="วางหรือลากรูปที่มี QR code มาที่นี่">
+    <div class="empty" id="empty">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <g fill="none" stroke="#ff4f00" stroke-width="6" stroke-linecap="round"><path d="M8 34V8h26M86 8h26v26M112 86v26H86M34 112H8V86"/></g>
+        <g fill="currentColor"><rect x="28" y="28" width="24" height="24" rx="3"/><rect x="68" y="28" width="24" height="24" rx="3"/><rect x="28" y="68" width="24" height="24" rx="3"/><rect x="70" y="70" width="8" height="8"/><rect x="84" y="70" width="8" height="8"/><rect x="77" y="77" width="8" height="8"/><rect x="70" y="84" width="8" height="8"/><rect x="84" y="84" width="8" height="8"/></g>
+      </svg>
+      <b>กด Ctrl+V เพื่อวางภาพ</b>
+      หรือลากรูปมาวาง / คลิกเพื่อเลือกไฟล์
+    </div>
+    <canvas id="cv" hidden></canvas>
+  </div>
+
+  <div class="out">
+    <h2>ผลการสแกน</h2>
+    <div id="status"><i></i><span>รอรูปภาพ</span></div>
+    <pre id="text">—</pre>
+    <div class="acts">
+      <button class="pri" id="copy" disabled>คัดลอก</button>
+      <a id="open" href="#" target="_blank" rel="noopener noreferrer" hidden>เปิดลิงก์</a>
+    </div>
+    <div id="more"></div>
+  </div>
+</section>
+
+<style>
+.hist{margin-top:28px}
+.hist header{margin-bottom:10px;align-items:center}
+.hist h2{font-size:22px}
+#list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#list li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:flex;gap:12px;align-items:center}
+#list span{flex:1;overflow-wrap:anywhere;font-size:15px}
+#list time{color:var(--mute);font-size:13px;flex:none}
+#list button{min-height:36px;padding:0 12px;font-size:14px}
+.note{color:var(--mute);font-size:14px}
+</style>
+<section class="hist">
+  <header><h2>ประวัติการสแกน</h2><button id="clear">ล้างประวัติ</button></header>
+  <ul id="list"></ul>
+  <p class="note" id="none">ยังไม่มีประวัติ ประวัติเก็บไว้ในเบราว์เซอร์นี้เท่านั้น</p>
+</section>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d',{willReadFrequently:true});
+const drop=$('drop'),file=$('file');
+let hist=[];
+try{hist=JSON.parse(localStorage.getItem('qrHist')||'[]')}catch(e){}
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isUrl=s=>/^https?:\/\/\S+$/i.test(s.trim());
+
+function status(kind,msg){const s=$('status');s.className=kind;s.querySelector('span').textContent=msg}
+
+function show(text){
+  $('text').textContent=text;
+  $('copy').disabled=false;$('copy').dataset.v=text;
+  const o=$('open');
+  if(isUrl(text)){o.href=text.trim();o.hidden=false}else o.hidden=true;
+}
+
+function save(text){
+  hist=hist.filter(h=>h.t!==text);
+  hist.unshift({t:text,d:Date.now()});
+  hist=hist.slice(0,30);
+  try{localStorage.setItem('qrHist',JSON.stringify(hist))}catch(e){}
+  renderHist();
+}
+
+function renderHist(){
+  $('none').hidden=hist.length>0;
+  $('list').innerHTML=hist.map((h,i)=>`<li><span>${esc(h.t)}</span><time>${new Date(h.d).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'})}</time><button data-i="${i}">คัดลอก</button></li>`).join('');
+}
+
+function outline(pts,color){
+  ctx.strokeStyle=color;ctx.lineWidth=Math.max(4,cv.width/150);ctx.lineJoin='round';
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.stroke();
+}
+
+async function detect(img){
+  const found=[];
+  if('BarcodeDetector' in window){
+    try{
+      const bd=new BarcodeDetector({formats:['qr_code']});
+      const r=await bd.detect(cv);
+      r.forEach(c=>found.push({text:c.rawValue,pts:c.cornerPoints}));
+    }catch(e){}
+  }
+  if(!found.length&&window.jsQR){
+    const tryScan=(scale)=>{
+      const w=Math.round(cv.width*scale),h=Math.round(cv.height*scale);
+      const t=document.createElement('canvas');t.width=w;t.height=h;
+      const tc=t.getContext('2d');tc.drawImage(img,0,0,w,h);
+      const r=jsQR(tc.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'attemptBoth'});
+      if(r){const L=r.location,k=1/scale;found.push({text:r.data,pts:[L.topLeftCorner,L.topRightCorner,L.bottomRightCorner,L.bottomLeftCorner].map(p=>({x:p.x*k,y:p.y*k}))});return true}
+    };
+    const big=Math.max(cv.width,cv.height);
+    const scales=big>1600?[1600/big,1,800/big]:[1,big<400?2:0.5];
+    for(const s of scales){if(tryScan(s))break}
+  }
+  return found;
+}
+
+// วาดภาพจาก src (รูป / วิดีโอ) ลง canvas แล้วสแกน; live = โหมดกล้องสด
+async function scan(src,w,h,live){
+  if(!w||!h)return;
+  cv.width=w;cv.height=h;
+  ctx.drawImage(src,0,0,w,h);
+  $('empty').hidden=true;cv.hidden=false;
+  const found=await detect(cv);
+  if(!found.length){
+    if(live){if(!last)status('','ส่อง QR ให้อยู่ในกล้อง…');return}
+    $('more').innerHTML='';
+    status('bad','ไม่พบ QR code ในภาพนี้');
+    $('text').textContent='ลองครอปให้ QR ใหญ่ขึ้น หรือใช้ภาพที่คมชัดกว่านี้';
+    $('copy').disabled=true;$('open').hidden=true;return;
+  }
+  found.forEach((f,i)=>outline(f.pts,i?'#1aa35b':'#ff4f00'));
+  if(live){if(found[0].text===last)return;last=found[0].text}
+  $('more').innerHTML='';
+  status('ok',found.length>1?`พบ ${found.length} รหัส`:'อ่านสำเร็จ');
+  show(found[0].text);
+  found.forEach(f=>save(f.text));
+  if(found.length>1){
+    $('more').innerHTML=found.map((f,i)=>`<button data-k="${i}">${i+1}. ${esc(f.text.slice(0,80))}</button>`).join('');
+    $('more').onclick=e=>{const b=e.target.closest('button');if(b)show(found[+b.dataset.k].text)};
+  }
+}
+
+function handle(blob){
+  if(!blob||!blob.type.startsWith('image/')){status('bad','ไฟล์นี้ไม่ใช่รูปภาพ');return Promise.resolve()}
+  stopCam();
+  status('','กำลังสแกน…');
+  return new Promise(done=>{
+    const url=URL.createObjectURL(blob);
+    const img=new Image();
+    img.onload=async()=>{await scan(img,img.naturalWidth,img.naturalHeight,false);URL.revokeObjectURL(url);done()};
+    img.onerror=()=>{status('bad','เปิดรูปนี้ไม่ได้');done()};
+    img.src=url;
+  });
+}
+
+// ---- กล้องสด ----
+let stream=null,timer=0,busy=false,last='';
+const vid=$('vid');
+async function startCam(){
+  if(!navigator.mediaDevices?.getUserMedia){status('bad','เบราว์เซอร์นี้ใช้กล้องไม่ได้');return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}},audio:false});
+  }catch(e){
+    status('bad','เปิดกล้องไม่ได้ — กดอนุญาตสิทธิ์กล้อง หรือเปิดหน้านี้ผ่าน https / localhost');return;
+  }
+  vid.srcObject=stream;
+  try{await vid.play()}catch(e){}
+  last='';
+  $('cam').textContent='ปิดกล้อง';$('cam').classList.add('on');
+  status('','ส่อง QR ให้อยู่ในกล้อง…');
+  tick();
+}
+async function tick(){
+  if(!stream)return;
+  if(vid.readyState>=2&&!busy){busy=true;await scan(vid,vid.videoWidth,vid.videoHeight,true);busy=false}
+  timer=setTimeout(tick,120);
+}
+function stopCam(){
+  if(!stream)return;
+  clearTimeout(timer);
+  stream.getTracks().forEach(t=>t.stop());
+  stream=null;vid.srcObject=null;
+  $('cam').textContent='เปิดกล้อง';$('cam').classList.remove('on');
+}
+
+// ---- จับภาพหน้าจอ ----
+async function grabScreen(){
+  stopCam();
+  if(!navigator.mediaDevices?.getDisplayMedia){status('bad','เบราว์เซอร์นี้จับภาพหน้าจอไม่ได้');return}
+  let s;
+  try{s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false})}
+  catch(e){status('bad','ยกเลิก หรือจับภาพหน้าจอไม่ได้ (ต้องเปิดผ่าน https / localhost)');return}
+  status('','กำลังสแกนหน้าจอ…');
+  const v=document.createElement('video');
+  v.muted=true;v.playsInline=true;v.srcObject=s;
+  try{
+    await v.play();
+    await new Promise(r=>setTimeout(r,350));
+    await scan(v,v.videoWidth,v.videoHeight,false);
+  }finally{s.getTracks().forEach(t=>t.stop())}
+}
+
+async function handleMany(files){for(const f of files)await handle(f)}
+
+async function copy(text,btn){
+  try{await navigator.clipboard.writeText(text)}catch(e){
+    const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();
+    try{document.execCommand('copy')}catch(_){}t.remove();
+  }
+  const o=btn.textContent;btn.textContent='คัดลอกแล้ว ✓';setTimeout(()=>btn.textContent=o,1200);
+}
+
+document.addEventListener('paste',e=>{
+  const items=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/'));
+  if(items.length){e.preventDefault();handleMany(items.map(i=>i.getAsFile()))}
+  else status('bad','คลิปบอร์ดไม่มีรูปภาพ — แคปหน้าจอก่อนแล้วค่อยวาง');
+});
+$('pick').onclick=()=>file.click();
+$('cam').onclick=()=>stream?stopCam():startCam();
+$('screen').onclick=grabScreen;
+addEventListener('pagehide',stopCam);
+drop.onclick=()=>{if(!stream)file.click()};
+drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();file.click()}};
+file.onchange=()=>{handleMany([...file.files]);file.value=''};
+['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('over')}));
+drop.addEventListener('drop',e=>handleMany([...e.dataTransfer.files]));
+$('copy').onclick=e=>copy(e.currentTarget.dataset.v,e.currentTarget);
+$('list').onclick=e=>{const b=e.target.closest('button');if(b)copy(hist[+b.dataset.i].t,b)};
+$('clear').onclick=()=>{hist=[];try{localStorage.removeItem('qrHist')}catch(e){}renderHist()};
+renderHist();
+}
+</script>
+</body>
+</html>
