@@ -36,7 +36,6 @@ A browser-based QR code scanner for desktop. Everything runs locally in the brow
 
 - HTML / CSS / JavaScript ล้วน ไฟล์เดียว (`index.html`)
 - [jsQR](https://github.com/cozmo/jsQR) สำหรับถอดรหัส QR
-- Web API `BarcodeDetector` (ถ้าเบราว์เซอร์มี)
 
 ## รันบนเครื่อง
 
