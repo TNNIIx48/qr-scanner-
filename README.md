@@ -4,6 +4,8 @@
 
 A browser-based QR code scanner for desktop. Everything runs locally in the browser — images are never uploaded.
 
+![Scanner](image/scanner_UI.png)
+
 ## วิธีใช้
 
 1. แคปหน้าจอรอบ QR code
